@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import com.fillmark.app.core.DisplayUnit
 import com.fillmark.app.data.local.FillmarkDatabase
@@ -76,6 +77,10 @@ class AppFlowRobolectricTest {
 
     @After
     fun tearDown() {
+        composeTestRule.runOnUiThread {
+            composeTestRule.activity.viewModelStore.clear()
+        }
+        ShadowLooper.idleMainLooper()
         FillmarkDatabase.resetInstanceForTesting()
         app.deleteDatabase("fillmark_database")
     }
@@ -130,7 +135,7 @@ class AppFlowRobolectricTest {
             )
         }
 
-        val viewModel = DashboardViewModel(app)
+        val viewModel = ViewModelProvider(composeTestRule.activity)[DashboardViewModel::class.java]
         composeTestRule.setContent {
             FillmarkTheme {
                 DashboardScreen(viewModel = viewModel)
@@ -177,7 +182,7 @@ class AppFlowRobolectricTest {
             )
         }
 
-        val viewModel = HistoryViewModel(app)
+        val viewModel = ViewModelProvider(composeTestRule.activity)[HistoryViewModel::class.java]
         composeTestRule.setContent {
             FillmarkTheme {
                 HistoryScreen(viewModel = viewModel)
@@ -202,7 +207,8 @@ class AppFlowRobolectricTest {
         }
 
         waitUntilWithLooper {
-            composeTestRule.onAllNodesWithText("Big Bottle").fetchSemanticsNodes().isNotEmpty()
+            composeTestRule.onAllNodesWithText("Edit Drink Entry").fetchSemanticsNodes().isEmpty() &&
+                composeTestRule.onAllNodesWithText("Big Bottle").fetchSemanticsNodes().isNotEmpty()
         }
         composeTestRule.onNodeWithText("Big Bottle").performClick()
         composeTestRule.onNodeWithContentDescription("Delete entry").performClick()
@@ -226,7 +232,7 @@ class AppFlowRobolectricTest {
             )
         }
 
-        val viewModel = SettingsViewModel(app)
+        val viewModel = ViewModelProvider(composeTestRule.activity)[SettingsViewModel::class.java]
         composeTestRule.setContent {
             FillmarkTheme {
                 SettingsScreen(viewModel = viewModel)
@@ -252,7 +258,7 @@ class AppFlowRobolectricTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp")
     fun analytics_dayView_hidesRateAndCumulativeRateToggle() {
-        val viewModel = AnalyticsViewModel(app)
+        val viewModel = ViewModelProvider(composeTestRule.activity)[AnalyticsViewModel::class.java]
         composeTestRule.setContent {
             FillmarkTheme {
                 AnalyticsScreen(viewModel = viewModel)
