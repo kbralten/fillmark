@@ -8,7 +8,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,10 +18,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -65,7 +62,6 @@ import com.fillmark.app.R
 import com.fillmark.app.core.DisplayUnit
 import com.fillmark.app.core.TimeUtils
 import com.fillmark.app.core.VolumeConverter
-import com.fillmark.app.domain.DailyGraphMode
 import com.fillmark.app.domain.DailyLineChartData
 import com.fillmark.app.domain.DrinkTypeBreakdownItem
 import com.fillmark.app.ui.analytics.components.BarChart
@@ -113,17 +109,18 @@ fun AnalyticsScreen(
                 val isSelected = uiState.selectedInterval == interval
                 Tab(
                     selected = isSelected,
-                    onClick = { viewModel.selectInterval(interval) },
-                    text = {
-                        Text(
-                            text = stringResource(interval.labelRes),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSelected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                )
+                    onClick = { viewModel.selectInterval(interval) }
+                ) {
+                    Text(
+                        text = stringResource(interval.labelRes),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isSelected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp)
+                    )
+                }
             }
         }
 
@@ -179,12 +176,7 @@ fun AnalyticsScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    if (uiState.selectedInterval == AnalyticsInterval.DAY) {
-                        DailyModeSelector(
-                            selectedMode = uiState.dailyGraphMode,
-                            onModeSelected = { viewModel.selectDailyGraphMode(it) }
-                        )
-                    } else {
+                    if (uiState.selectedInterval != AnalyticsInterval.DAY) {
                         Text(
                             text = stringResource(R.string.analytics_target_line),
                             style = MaterialTheme.typography.labelSmall,
@@ -196,7 +188,6 @@ fun AnalyticsScreen(
                 if (uiState.selectedInterval == AnalyticsInterval.DAY) {
                     Spacer(modifier = Modifier.height(10.dp))
                     DailyGraphLegend(
-                        mode = uiState.dailyGraphMode,
                         hasTarget = uiState.dailyLineChartData.hasTarget
                     )
                 }
@@ -506,43 +497,7 @@ private fun MetricCard(
 }
 
 @Composable
-private fun DailyModeSelector(
-    selectedMode: DailyGraphMode,
-    onModeSelected: (DailyGraphMode) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        DailyGraphMode.entries.forEach { mode ->
-            val isSelected = mode == selectedMode
-            Box(
-                modifier = Modifier
-                    .widthIn(min = 48.dp)
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                    .clickable { onModeSelected(mode) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(mode.labelRes),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun DailyGraphLegend(
-    mode: DailyGraphMode,
     hasTarget: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -561,68 +516,45 @@ private fun DailyGraphLegend(
                     .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(1.5.dp))
             )
             Text(
-                text = if (mode == DailyGraphMode.CUMULATIVE) {
-                    stringResource(R.string.analytics_legend_intake)
-                } else {
-                    stringResource(R.string.analytics_legend_rate)
-                },
+                text = stringResource(R.string.analytics_legend_intake),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
         }
 
         if (hasTarget) {
-            if (mode == DailyGraphMode.CUMULATIVE) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "--",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = stringResource(R.string.analytics_legend_target),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "--",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = stringResource(R.string.analytics_legend_target),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "··",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.tertiary
-                    )
-                    Text(
-                        text = stringResource(R.string.analytics_legend_target_pace),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.tertiary
-                    )
-                }
-            } else {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "--",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = stringResource(R.string.analytics_legend_target_rate),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "··",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+                Text(
+                    text = stringResource(R.string.analytics_legend_target_pace),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
             }
         }
     }

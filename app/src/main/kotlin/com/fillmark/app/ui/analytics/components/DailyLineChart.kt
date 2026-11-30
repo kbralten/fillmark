@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.sp
 import com.fillmark.app.R
 import com.fillmark.app.core.VolumeConverter
 import com.fillmark.app.domain.ChartPoint
-import com.fillmark.app.domain.DailyGraphMode
 import com.fillmark.app.domain.DailyLineChartData
 import kotlin.math.abs
 
@@ -48,16 +47,15 @@ fun DailyLineChart(
     val is24Hour = DateFormat.is24HourFormat(context)
     var selectedPoint by remember(data) { mutableStateOf<ChartPoint?>(null) }
 
-    val modeLabel = stringResource(data.mode.labelRes)
     val chartDescription = if (!data.hasEntries) {
         stringResource(R.string.analytics_linechart_empty_a11y)
     } else {
         val totalText = VolumeConverter.formatVolume(data.totalIntakeMl, data.displayUnit)
         if (data.hasTarget) {
             val targetText = VolumeConverter.formatVolume(data.targetVolumeMl, data.displayUnit)
-            stringResource(R.string.analytics_linechart_with_target_a11y, modeLabel, totalText, targetText)
+            stringResource(R.string.analytics_linechart_with_target_a11y, totalText, targetText)
         } else {
-            stringResource(R.string.analytics_linechart_a11y, modeLabel, totalText)
+            stringResource(R.string.analytics_linechart_a11y, totalText)
         }
     }
 
@@ -75,8 +73,6 @@ fun DailyLineChart(
     val paceLineColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f)
     val labelColorInt = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
     val dotCenterColor = MaterialTheme.colorScheme.surface
-
-    val rateSuffixFormat = stringResource(R.string.unit_per_hour_suffix, VolumeConverter.formatVolume(data.targetRatePerHour, data.displayUnit))
 
     Canvas(
         modifier = modifier
@@ -114,12 +110,8 @@ fun DailyLineChart(
         if (plotWidth <= 0 || plotHeight <= 0) return@Canvas
 
         val maxPointVal = data.points.maxOfOrNull { it.value } ?: 0.0
-        val maxRefVal = when (data.mode) {
-            DailyGraphMode.CUMULATIVE -> if (data.hasTarget) data.targetVolumeMl else 0.0
-            DailyGraphMode.RATE -> if (data.hasTarget) data.targetRatePerHour else 0.0
-        }
-        val defaultMin = if (data.mode == DailyGraphMode.CUMULATIVE) 100.0 else 50.0
-        val maxY = maxOf(maxPointVal, maxRefVal, defaultMin) * 1.18
+        val maxRefVal = if (data.hasTarget) data.targetVolumeMl else 0.0
+        val maxY = maxOf(maxPointVal, maxRefVal, 100.0) * 1.18
 
         fun hourToX(hour: Float): Float {
             return plotLeft + (hour.coerceIn(0f, 24f) / 24f) * plotWidth
@@ -183,7 +175,7 @@ fun DailyLineChart(
         }
 
         // 3. Reference lines
-        if (data.mode == DailyGraphMode.CUMULATIVE && data.hasTarget) {
+        if (data.hasTarget) {
             val targetY = valToY(data.targetVolumeMl)
             drawLine(
                 color = targetLineColor,
@@ -220,27 +212,11 @@ fun DailyLineChart(
                 strokeWidth = 1.5.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()), 0f)
             )
-        } else if (data.mode == DailyGraphMode.RATE && data.hasTarget) {
-            val rateY = valToY(data.targetRatePerHour)
-            drawLine(
-                color = targetLineColor,
-                start = Offset(plotLeft, rateY),
-                end = Offset(plotRight, rateY),
-                strokeWidth = 1.5.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()), 0f)
-            )
-
-            drawContext.canvas.nativeCanvas.drawText(
-                "$targetPrefixText $rateSuffixFormat",
-                plotRight - 4.dp.toPx(),
-                (rateY - 4.dp.toPx()).coerceAtLeast(plotTop + 12.dp.toPx()),
-                refLineTextPaint
-            )
         }
 
         // 4. Sloped line connecting points and gradient fill
         val points = data.points
-        val canDrawLine = points.isNotEmpty() && (data.mode == DailyGraphMode.CUMULATIVE || data.hasEntries)
+        val canDrawLine = points.isNotEmpty()
 
         if (canDrawLine) {
             val strokePath = Path()
@@ -326,7 +302,7 @@ fun DailyLineChart(
 
         // 6. Value badge: active selected point or latest entry point
         val activePoint = selectedPoint ?: if (data.hasEntries) points.lastOrNull() else null
-        if (activePoint != null && (data.mode == DailyGraphMode.CUMULATIVE || data.hasEntries)) {
+        if (activePoint != null) {
             val px = hourToX(activePoint.hourOfDay)
             val py = valToY(activePoint.value)
 

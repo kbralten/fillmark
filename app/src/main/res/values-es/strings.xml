@@ -167,10 +167,8 @@
     <string name="analytics_best_streak">Mejor: %1$s</string>
     <string name="analytics_drink_breakdown">Por tipo de bebida</string>
     <string name="analytics_legend_intake">Consumo</string>
-    <string name="analytics_legend_rate">Tasa</string>
     <string name="analytics_legend_target">Meta</string>
     <string name="analytics_legend_target_pace">Ritmo objetivo</string>
-    <string name="analytics_legend_target_rate">Tasa objetivo</string>
     <string name="analytics_prev_period_cd">Periodo anterior</string>
     <string name="analytics_jump_current_cd">Ir al periodo actual</string>
     <string name="analytics_next_period_cd">Siguiente periodo</string>
@@ -181,8 +179,8 @@
     </plurals>
     <string name="analytics_barchart_selected_a11y">%1$s: %2$s. Toca dos veces otra barra para inspeccionar.</string>
     <string name="analytics_linechart_empty_a11y">Gráfico diario sin registros.</string>
-    <string name="analytics_linechart_a11y">Gráfico diario (%1$s), total %2$s.</string>
-    <string name="analytics_linechart_with_target_a11y">Gráfico diario (%1$s), total %2$s de %3$s de meta.</string>
+    <string name="analytics_linechart_a11y">Gráfico diario, total %1$s.</string>
+    <string name="analytics_linechart_with_target_a11y">Gráfico diario, total %1$s de %2$s de meta.</string>
 
     <string name="settings_title">Ajustes</string>
     <string name="settings_appearance">Apariencia</string>
@@ -332,8 +330,6 @@
     <string name="analytics_interval_3m">3M</string>
     <string name="analytics_interval_year">Año</string>
     <string name="analytics_interval_all">Todo</string>
-    <string name="analytics_mode_cumulative">Acumulado</string>
-    <string name="analytics_mode_rate">Tasa</string>
     <string name="analytics_period_today">Hoy (%1$s)</string>
     <string name="analytics_period_yesterday">Ayer (%1$s)</string>
     <string name="analytics_period_this_week">Esta semana (%1$s – %2$s)</string>
@@ -343,7 +339,6 @@
     <string name="analytics_period_past_52_weeks">Últimas 52 semanas (%1$s – %2$s)</string>
     <string name="analytics_period_all_time">Todo el tiempo</string>
     <string name="analytics_period_range">%1$s – %2$s</string>
-    <string name="unit_per_hour_suffix">%1$s/h</string>
 
     <string name="drink_type_water">Agua</string>
     <string name="drink_type_coffee">Café</string>

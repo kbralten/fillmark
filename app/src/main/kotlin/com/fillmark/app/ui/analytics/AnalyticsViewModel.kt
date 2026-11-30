@@ -12,7 +12,6 @@ import com.fillmark.app.data.local.entity.HydrationRecordEntity
 import com.fillmark.app.data.repository.HydrationRepository
 import com.fillmark.app.domain.AnalyticsInsightsCalculator
 import com.fillmark.app.domain.DailyGraphCalculator
-import com.fillmark.app.domain.DailyGraphMode
 import com.fillmark.app.domain.DailyLineChartData
 import com.fillmark.app.domain.DrinkTypeBreakdownItem
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +49,6 @@ data class ChartBarData(
 
 data class AnalyticsUiState(
     val selectedInterval: AnalyticsInterval = AnalyticsInterval.WEEK,
-    val dailyGraphMode: DailyGraphMode = DailyGraphMode.CUMULATIVE,
     val periodOffset: Int = 0,
     val periodLabel: String = "",
     val canGoPrevious: Boolean = true,
@@ -101,11 +99,6 @@ class AnalyticsViewModel @JvmOverloads constructor(
     fun selectInterval(interval: AnalyticsInterval) {
         _uiState.update { it.copy(selectedInterval = interval, periodOffset = 0) }
         calculateAnalytics(interval, 0)
-    }
-
-    fun selectDailyGraphMode(mode: DailyGraphMode) {
-        _uiState.update { it.copy(dailyGraphMode = mode) }
-        calculateAnalytics(_uiState.value.selectedInterval, _uiState.value.periodOffset)
     }
 
     fun previousPeriod() {
@@ -243,7 +236,6 @@ class AnalyticsViewModel @JvmOverloads constructor(
         val prefsSnapshot = userPreferences
         val defaultTargetSnapshot = defaultTargetMl
         val targetsSnapshot = allTargetsMap
-        val dailyModeSnapshot = _uiState.value.dailyGraphMode
 
         calculationJob?.cancel()
         calculationJob = viewModelScope.launch {
@@ -267,9 +259,10 @@ class AnalyticsViewModel @JvmOverloads constructor(
                 when (interval) {
                     AnalyticsInterval.DAY -> {
                         val targetDate = today.minusDays(offset.toLong())
+                        val isFuture = targetDate.isAfter(today)
                         val targetDateIso = targetDate.format(DateTimeFormatter.ISO_LOCAL_DATE)
                         val targetMlForDay = targetsSnapshot[targetDateIso] ?: defaultTargetSnapshot
-                        val dayRecords = recordsByDate[targetDate].orEmpty()
+                        val dayRecords = if (isFuture) emptyList() else recordsByDate[targetDate].orEmpty()
 
                         val dayChartData = DailyGraphCalculator.calculate(
                             records = dayRecords,
@@ -280,14 +273,13 @@ class AnalyticsViewModel @JvmOverloads constructor(
                             wakingHoursEnd = prefsSnapshot.wakingHoursEnd,
                             wakingPacingEnabled = prefsSnapshot.wakingPacingEnabled,
                             displayUnit = prefsSnapshot.displayUnit,
-                            mode = dailyModeSnapshot,
                             hydrationFactorsEnabled = factorsEnabled
                         )
                         val breakdown = AnalyticsInsightsCalculator.calculateDrinkBreakdown(dayRecords, factorsEnabled)
+                        val hasActiveDay = !isFuture && dayRecords.isNotEmpty()
 
                         _uiState.value.copy(
                             selectedInterval = interval,
-                            dailyGraphMode = dailyModeSnapshot,
                             displayUnit = prefsSnapshot.displayUnit,
                             periodOffset = offset,
                             periodLabel = periodLabel,
@@ -296,8 +288,8 @@ class AnalyticsViewModel @JvmOverloads constructor(
                             dailyLineChartData = dayChartData,
                             totalVolumeMl = dayChartData.totalIntakeMl,
                             averageDailyVolumeMl = dayChartData.totalIntakeMl,
-                            daysGoalMet = if (dayChartData.hasTarget && dayChartData.totalIntakeMl >= dayChartData.targetVolumeMl) 1 else 0,
-                            totalDays = 1,
+                            daysGoalMet = if (hasActiveDay && dayChartData.hasTarget && dayChartData.totalIntakeMl >= dayChartData.targetVolumeMl) 1 else 0,
+                            totalDays = if (hasActiveDay) 1 else 0,
                             currentStreak = streakStats.currentStreak,
                             bestStreak = streakStats.bestStreak,
                             drinkBreakdown = breakdown
@@ -306,84 +298,69 @@ class AnalyticsViewModel @JvmOverloads constructor(
 
                     AnalyticsInterval.WEEK -> {
                         val endOfWeek = today.minusDays((offset * 7).toLong())
-                        val periodRecords = mutableListOf<HydrationRecordEntity>()
+                        val startOfWeek = endOfWeek.minusDays(6)
                         val dayFormatter = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
-                        val bars = (6 downTo 0).map { daysAgo ->
-                            val date = endOfWeek.minusDays(daysAgo.toLong())
-                            val dateIso = date.format(DateTimeFormatter.ISO_LOCAL_DATE)
-                            val dayRecords = recordsByDate[date].orEmpty()
-                            periodRecords.addAll(dayRecords)
-                            val effective = dayRecords.sumOf { it.countedVolumeMl(factorsEnabled) }
-                            val dayTarget = targetsSnapshot[dateIso] ?: defaultTargetSnapshot
+                        val summary = computeDailyPeriodSummary(
+                            records = recordsSnapshot,
+                            periodStart = startOfWeek,
+                            periodEnd = endOfWeek,
+                            today = today,
+                            zoneId = zoneId,
+                            defaultTargetMl = defaultTargetSnapshot,
+                            allTargetsMap = targetsSnapshot,
+                            hydrationFactorsEnabled = factorsEnabled,
+                            labelForDate = { date, _ -> date.format(dayFormatter) },
+                            pregroupedByDate = recordsByDate
+                        )
 
-                            ChartBarData(
-                                label = date.format(dayFormatter),
-                                valueMl = effective,
-                                targetMl = dayTarget,
-                                isCurrent = (offset == 0 && daysAgo == 0),
-                                dateIso = dateIso
-                            )
-                        }
-
-                        val total = bars.sumOf { it.valueMl }
-                        val met = bars.count { it.targetMl > 0 && it.valueMl >= it.targetMl }
                         _uiState.value.copy(
                             selectedInterval = interval,
-                            dailyGraphMode = dailyModeSnapshot,
                             displayUnit = prefsSnapshot.displayUnit,
                             periodOffset = offset,
                             periodLabel = periodLabel,
                             canGoPrevious = true,
-                            bars = bars,
-                            totalVolumeMl = total,
-                            averageDailyVolumeMl = total / 7.0,
-                            daysGoalMet = met,
-                            totalDays = 7,
+                            bars = summary.bars,
+                            totalVolumeMl = summary.totalVolumeMl,
+                            averageDailyVolumeMl = summary.averageDailyVolumeMl,
+                            daysGoalMet = summary.daysGoalMet,
+                            totalDays = summary.totalDays,
                             currentStreak = streakStats.currentStreak,
                             bestStreak = streakStats.bestStreak,
-                            drinkBreakdown = AnalyticsInsightsCalculator.calculateDrinkBreakdown(periodRecords, factorsEnabled)
+                            drinkBreakdown = AnalyticsInsightsCalculator.calculateDrinkBreakdown(summary.periodRecords, factorsEnabled)
                         )
                     }
 
                     AnalyticsInterval.MONTH -> {
                         val endOfMonth = today.minusDays((offset * 30).toLong())
-                        val periodRecords = mutableListOf<HydrationRecordEntity>()
+                        val startOfMonth = endOfMonth.minusDays(29)
                         val dayFormatter = DateTimeFormatter.ofPattern("d", Locale.getDefault())
-                        val bars = (29 downTo 0).map { daysAgo ->
-                            val date = endOfMonth.minusDays(daysAgo.toLong())
-                            val dateIso = date.format(DateTimeFormatter.ISO_LOCAL_DATE)
-                            val dayRecords = recordsByDate[date].orEmpty()
-                            periodRecords.addAll(dayRecords)
-                            val effective = dayRecords.sumOf { it.countedVolumeMl(factorsEnabled) }
-                            val label = if (daysAgo % 5 == 0) date.format(dayFormatter) else ""
-                            val dayTarget = targetsSnapshot[dateIso] ?: defaultTargetSnapshot
+                        val summary = computeDailyPeriodSummary(
+                            records = recordsSnapshot,
+                            periodStart = startOfMonth,
+                            periodEnd = endOfMonth,
+                            today = today,
+                            zoneId = zoneId,
+                            defaultTargetMl = defaultTargetSnapshot,
+                            allTargetsMap = targetsSnapshot,
+                            hydrationFactorsEnabled = factorsEnabled,
+                            labelForDate = { date, daysFromEnd -> if (daysFromEnd % 5 == 0) date.format(dayFormatter) else "" },
+                            pregroupedByDate = recordsByDate
+                        )
 
-                            ChartBarData(
-                                label = label,
-                                valueMl = effective,
-                                targetMl = dayTarget,
-                                isCurrent = (offset == 0 && daysAgo == 0),
-                                dateIso = dateIso
-                            )
-                        }
-
-                        val total = bars.sumOf { it.valueMl }
-                        val met = bars.count { it.targetMl > 0 && it.valueMl >= it.targetMl }
                         _uiState.value.copy(
                             selectedInterval = interval,
-                            dailyGraphMode = dailyModeSnapshot,
                             displayUnit = prefsSnapshot.displayUnit,
                             periodOffset = offset,
                             periodLabel = periodLabel,
                             canGoPrevious = true,
-                            bars = bars,
-                            totalVolumeMl = total,
-                            averageDailyVolumeMl = total / 30.0,
-                            daysGoalMet = met,
-                            totalDays = 30,
+                            bars = summary.bars,
+                            totalVolumeMl = summary.totalVolumeMl,
+                            averageDailyVolumeMl = summary.averageDailyVolumeMl,
+                            daysGoalMet = summary.daysGoalMet,
+                            totalDays = summary.totalDays,
                             currentStreak = streakStats.currentStreak,
                             bestStreak = streakStats.bestStreak,
-                            drinkBreakdown = AnalyticsInsightsCalculator.calculateDrinkBreakdown(periodRecords, factorsEnabled)
+                            drinkBreakdown = AnalyticsInsightsCalculator.calculateDrinkBreakdown(summary.periodRecords, factorsEnabled)
                         )
                     }
 
@@ -402,12 +379,16 @@ class AnalyticsViewModel @JvmOverloads constructor(
                         )
 
                         val endOfPeriod = today.minusDays((offset * numWeeks * 7).toLong())
+                        val cappedEndOfPeriod = if (endOfPeriod.isAfter(today)) today else endOfPeriod
                         val startOfPeriod = endOfPeriod.minusDays((numWeeks * 7 - 1).toLong())
-                        val periodRecords = collectRecordsInDateRange(recordsByDate, startOfPeriod, endOfPeriod)
+                        val periodRecords = if (startOfPeriod.isAfter(cappedEndOfPeriod)) {
+                            emptyList()
+                        } else {
+                            collectRecordsInDateRange(recordsByDate, startOfPeriod, cappedEndOfPeriod)
+                        }
 
                         _uiState.value.copy(
                             selectedInterval = interval,
-                            dailyGraphMode = dailyModeSnapshot,
                             displayUnit = prefsSnapshot.displayUnit,
                             periodOffset = offset,
                             periodLabel = periodLabel,
@@ -424,11 +405,10 @@ class AnalyticsViewModel @JvmOverloads constructor(
                     }
 
                     AnalyticsInterval.ALL_TIME -> {
-                        val validEntries = recordsByDate.entries.filter { !it.key.isAfter(today) }
+                        val validEntries = recordsByDate.entries.filter { !it.key.isAfter(today) && it.value.isNotEmpty() }
                         if (validEntries.isEmpty()) {
                             _uiState.value.copy(
                                 selectedInterval = interval,
-                                dailyGraphMode = dailyModeSnapshot,
                                 displayUnit = prefsSnapshot.displayUnit,
                                 periodOffset = 0,
                                 periodLabel = periodLabel,
@@ -499,7 +479,6 @@ class AnalyticsViewModel @JvmOverloads constructor(
                             val totalVolume = dailyTotals.values.sum()
                             _uiState.value.copy(
                                 selectedInterval = interval,
-                                dailyGraphMode = dailyModeSnapshot,
                                 displayUnit = prefsSnapshot.displayUnit,
                                 periodOffset = 0,
                                 periodLabel = periodLabel,
@@ -520,6 +499,15 @@ class AnalyticsViewModel @JvmOverloads constructor(
             _uiState.value = computedState
         }
     }
+
+    data class DailyPeriodSummary(
+        val bars: List<ChartBarData>,
+        val totalVolumeMl: Double,
+        val averageDailyVolumeMl: Double,
+        val daysGoalMet: Int,
+        val totalDays: Int,
+        val periodRecords: List<HydrationRecordEntity>
+    )
 
     data class MultiWeekSummary(
         val bars: List<ChartBarData>,
@@ -544,6 +532,93 @@ class AnalyticsViewModel @JvmOverloads constructor(
             return result
         }
 
+        internal fun resolveActivePeriodRange(
+            periodStart: LocalDate,
+            periodEnd: LocalDate,
+            today: LocalDate,
+            recordsByDate: Map<LocalDate, List<HydrationRecordEntity>>
+        ): ClosedRange<LocalDate>? {
+            val cappedEnd = if (periodEnd.isAfter(today)) today else periodEnd
+            if (periodStart.isAfter(cappedEnd)) return null
+
+            var firstLogged: LocalDate? = null
+            var cursor = periodStart
+            while (!cursor.isAfter(cappedEnd)) {
+                if (!recordsByDate[cursor].isNullOrEmpty()) {
+                    firstLogged = cursor
+                    break
+                }
+                cursor = cursor.plusDays(1)
+            }
+            return firstLogged?.let { it..cappedEnd }
+        }
+
+        fun computeDailyPeriodSummary(
+            records: List<HydrationRecordEntity>,
+            periodStart: LocalDate,
+            periodEnd: LocalDate,
+            today: LocalDate,
+            zoneId: ZoneId,
+            defaultTargetMl: Double,
+            allTargetsMap: Map<String, Double>,
+            hydrationFactorsEnabled: Boolean = true,
+            labelForDate: (LocalDate, Int) -> String,
+            pregroupedByDate: Map<LocalDate, List<HydrationRecordEntity>>? = null
+        ): DailyPeriodSummary {
+            val recordsByDate = pregroupedByDate
+                ?: records.groupBy { TimeUtils.toLocalDate(it.timestamp, zoneId) }
+            val activeRange = resolveActivePeriodRange(periodStart, periodEnd, today, recordsByDate)
+
+            val bars = mutableListOf<ChartBarData>()
+            val periodRecords = mutableListOf<HydrationRecordEntity>()
+            var totalVolumeMl = 0.0
+            var daysGoalMet = 0
+            var totalDays = 0
+
+            val totalSpanDays = ChronoUnit.DAYS.between(periodStart, periodEnd).toInt()
+            var cursor = periodStart
+            var dayIndex = 0
+            while (!cursor.isAfter(periodEnd)) {
+                val daysFromEnd = totalSpanDays - dayIndex
+                val dateIso = cursor.format(DateTimeFormatter.ISO_LOCAL_DATE)
+                val isFuture = cursor.isAfter(today)
+                val dayRecords = if (isFuture) emptyList() else recordsByDate[cursor].orEmpty()
+                val dayEffective = dayRecords.sumOf { it.countedVolumeMl(hydrationFactorsEnabled) }
+                val dayTarget = allTargetsMap[dateIso] ?: defaultTargetMl
+
+                if (activeRange != null && cursor in activeRange) {
+                    periodRecords.addAll(dayRecords)
+                    totalVolumeMl += dayEffective
+                    totalDays++
+                    if (dayTarget > 0 && dayEffective >= dayTarget) {
+                        daysGoalMet++
+                    }
+                }
+
+                bars.add(
+                    ChartBarData(
+                        label = labelForDate(cursor, daysFromEnd),
+                        valueMl = dayEffective,
+                        targetMl = dayTarget,
+                        isCurrent = (cursor == today),
+                        dateIso = dateIso
+                    )
+                )
+
+                cursor = cursor.plusDays(1)
+                dayIndex++
+            }
+
+            return DailyPeriodSummary(
+                bars = bars,
+                totalVolumeMl = totalVolumeMl,
+                averageDailyVolumeMl = if (totalDays > 0) totalVolumeMl / totalDays.toDouble() else 0.0,
+                daysGoalMet = daysGoalMet,
+                totalDays = totalDays,
+                periodRecords = periodRecords
+            )
+        }
+
         fun computeMultiWeekSummary(
             records: List<HydrationRecordEntity>,
             numWeeks: Int,
@@ -553,7 +628,8 @@ class AnalyticsViewModel @JvmOverloads constructor(
             defaultTargetMl: Double,
             allTargetsMap: Map<String, Double>,
             hydrationFactorsEnabled: Boolean = true,
-            pregroupedByDate: Map<LocalDate, List<HydrationRecordEntity>>? = null
+            pregroupedByDate: Map<LocalDate, List<HydrationRecordEntity>>? = null,
+            endOfPeriod: LocalDate = today.minusDays((offset * numWeeks * 7).toLong())
         ): MultiWeekSummary {
             val recordsByDate = pregroupedByDate
                 ?: records.groupBy { TimeUtils.toLocalDate(it.timestamp, zoneId) }
@@ -561,44 +637,53 @@ class AnalyticsViewModel @JvmOverloads constructor(
                 list.sumOf { it.countedVolumeMl(hydrationFactorsEnabled) }
             }
 
-            val endOfPeriod = today.minusDays((offset * numWeeks * 7).toLong())
+            val periodStart = endOfPeriod.minusDays((numWeeks * 7 - 1).toLong())
+            val activeRange = resolveActivePeriodRange(periodStart, endOfPeriod, today, recordsByDate)
+
             var daysGoalMet = 0
             var totalVolumeMl = 0.0
+            var totalDays = 0
             val monthFmt = DateTimeFormatter.ofPattern("MMM", Locale.getDefault())
 
             val bars = (numWeeks - 1 downTo 0).map { weeksAgo ->
                 val weekEnd = endOfPeriod.minusDays((weeksAgo * 7).toLong())
                 val weekStart = weekEnd.minusDays(6)
                 var weekVolume = 0.0
-                var weekTargetSum = 0.0
+                var weekActiveTargetSum = 0.0
+                var weekFullTargetSum = 0.0
+                var activeDaysInWeek = 0
 
                 for (dayOffset in 0..6) {
                     val day = weekStart.plusDays(dayOffset.toLong())
                     val dayIso = day.format(DateTimeFormatter.ISO_LOCAL_DATE)
-                    val dayEffective = dailyTotals[day] ?: 0.0
                     val dayTarget = allTargetsMap[dayIso] ?: defaultTargetMl
+                    weekFullTargetSum += dayTarget
 
-                    weekVolume += dayEffective
-                    weekTargetSum += dayTarget
-                    if (dayTarget > 0 && dayEffective >= dayTarget) {
-                        daysGoalMet++
+                    if (activeRange != null && day in activeRange) {
+                        val dayEffective = dailyTotals[day] ?: 0.0
+                        weekVolume += dayEffective
+                        weekActiveTargetSum += dayTarget
+                        activeDaysInWeek++
+                        if (dayTarget > 0 && dayEffective >= dayTarget) {
+                            daysGoalMet++
+                        }
                     }
                 }
 
                 totalVolumeMl += weekVolume
+                totalDays += activeDaysInWeek
                 ChartBarData(
                     label = if (weeksAgo % 4 == 0) weekStart.format(monthFmt) else "",
-                    valueMl = weekVolume / 7.0,
-                    targetMl = weekTargetSum / 7.0,
-                    isCurrent = (offset == 0 && weeksAgo == 0)
+                    valueMl = if (activeDaysInWeek > 0) weekVolume / activeDaysInWeek.toDouble() else 0.0,
+                    targetMl = if (activeDaysInWeek > 0) weekActiveTargetSum / activeDaysInWeek.toDouble() else weekFullTargetSum / 7.0,
+                    isCurrent = !today.isBefore(weekStart) && !today.isAfter(weekEnd)
                 )
             }
 
-            val totalDays = numWeeks * 7
             return MultiWeekSummary(
                 bars = bars,
                 totalVolumeMl = totalVolumeMl,
-                averageDailyVolumeMl = if (totalDays > 0) totalVolumeMl / totalDays else 0.0,
+                averageDailyVolumeMl = if (totalDays > 0) totalVolumeMl / totalDays.toDouble() else 0.0,
                 daysGoalMet = daysGoalMet,
                 totalDays = totalDays
             )

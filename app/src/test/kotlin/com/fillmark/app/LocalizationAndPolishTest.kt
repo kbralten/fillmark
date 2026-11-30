@@ -4,7 +4,6 @@ import com.fillmark.app.core.DrinkType
 import com.fillmark.app.core.PresetIcon
 import com.fillmark.app.data.local.ThemeMode
 import com.fillmark.app.data.local.entity.HydrationRecordEntity
-import com.fillmark.app.domain.DailyGraphMode
 import com.fillmark.app.ui.analytics.AnalyticsInterval
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -96,7 +95,6 @@ class LocalizationAndPolishTest {
         PresetIcon.entries.forEach { assertNotEquals("PresetIcon.$it missing labelRes", 0, it.labelRes) }
         ThemeMode.entries.forEach { assertNotEquals("ThemeMode.$it missing labelRes", 0, it.labelRes) }
         AnalyticsInterval.entries.forEach { assertNotEquals("AnalyticsInterval.$it missing labelRes", 0, it.labelRes) }
-        DailyGraphMode.entries.forEach { assertNotEquals("DailyGraphMode.$it missing labelRes", 0, it.labelRes) }
     }
 
     @Test

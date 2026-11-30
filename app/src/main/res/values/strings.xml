@@ -174,10 +174,8 @@
     <string name="analytics_best_streak">Best: %1$s</string>
     <string name="analytics_drink_breakdown">Drink Breakdown</string>
     <string name="analytics_legend_intake">Intake</string>
-    <string name="analytics_legend_rate">Rate</string>
     <string name="analytics_legend_target">Target</string>
     <string name="analytics_legend_target_pace">Target Pace</string>
-    <string name="analytics_legend_target_rate">Target Rate</string>
     <string name="analytics_prev_period_cd">Previous period</string>
     <string name="analytics_jump_current_cd">Jump to current period</string>
     <string name="analytics_next_period_cd">Next period</string>
@@ -187,8 +185,8 @@
     </plurals>
     <string name="analytics_barchart_selected_a11y">%1$s: %2$s. Double tap another bar to inspect.</string>
     <string name="analytics_linechart_empty_a11y">Daily hydration chart with no entries recorded.</string>
-    <string name="analytics_linechart_a11y">Daily hydration %1$s chart, total %2$s.</string>
-    <string name="analytics_linechart_with_target_a11y">Daily hydration %1$s chart, total %2$s of %3$s target.</string>
+    <string name="analytics_linechart_a11y">Daily hydration chart, total %1$s.</string>
+    <string name="analytics_linechart_with_target_a11y">Daily hydration chart, total %1$s of %2$s target.</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
@@ -343,8 +341,6 @@
     <string name="analytics_interval_3m">3M</string>
     <string name="analytics_interval_year">Year</string>
     <string name="analytics_interval_all">All</string>
-    <string name="analytics_mode_cumulative">Cumulative</string>
-    <string name="analytics_mode_rate">Rate</string>
     <string name="analytics_period_today">Today (%1$s)</string>
     <string name="analytics_period_yesterday">Yesterday (%1$s)</string>
     <string name="analytics_period_this_week">This Week (%1$s – %2$s)</string>
@@ -354,7 +350,6 @@
     <string name="analytics_period_past_52_weeks">Past 52 Weeks (%1$s – %2$s)</string>
     <string name="analytics_period_all_time">All Time</string>
     <string name="analytics_period_range">%1$s – %2$s</string>
-    <string name="unit_per_hour_suffix">%1$s/h</string>
 
     <!-- Drink Types, Preset Icons, Theme Modes, Default Presets -->
     <string name="drink_type_water">Water</string>

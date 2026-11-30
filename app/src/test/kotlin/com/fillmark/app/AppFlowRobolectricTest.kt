@@ -17,6 +17,8 @@ import com.fillmark.app.data.local.UserPreferencesRepository
 import com.fillmark.app.data.local.entity.DailyTargetEntity
 import com.fillmark.app.data.local.entity.HydrationRecordEntity
 import com.fillmark.app.data.local.entity.PresetEntity
+import com.fillmark.app.ui.analytics.AnalyticsScreen
+import com.fillmark.app.ui.analytics.AnalyticsViewModel
 import com.fillmark.app.ui.dashboard.DashboardScreen
 import com.fillmark.app.ui.dashboard.DashboardViewModel
 import com.fillmark.app.ui.history.HistoryScreen
@@ -245,5 +247,29 @@ class AppFlowRobolectricTest {
 
         val pastTarget = runBlocking { db.dailyTargetDao().getTargetForDate("2026-11-22") }
         assertEquals(2000.0, pastTarget?.targetMl ?: 0.0, 0.01)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun analytics_dayView_hidesRateAndCumulativeRateToggle() {
+        val viewModel = AnalyticsViewModel(app)
+        composeTestRule.setContent {
+            FillmarkTheme {
+                AnalyticsScreen(viewModel = viewModel)
+            }
+        }
+
+        waitUntilWithLooper {
+            composeTestRule.onAllNodesWithText("Day").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("Month").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Day").performClick()
+
+        waitUntilWithLooper {
+            composeTestRule.onAllNodesWithText("Intake").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("Intake").assertIsDisplayed()
+        assertTrue(composeTestRule.onAllNodesWithText("Cumulative").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeTestRule.onAllNodesWithText("Rate").fetchSemanticsNodes().isEmpty())
     }
 }
